@@ -8,53 +8,13 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use PinkCrab\Perique_Build\Config;
-use PinkCrab\Perique_Build\Shell;
 use PinkCrab\Perique_Build\Zip;
 
-/** Builds a real little plugin with the real command. The first run downloads php-scoper. */
+/** Builds a real little plugin with the real command. */
 #[Group( 'build' )]
 final class Test_Build extends TestCase {
 
-	use Uses_Files { setUp as private folder; }
-
-	private const PHAR = '/.phpunit.cache/php-scoper-0.19.0.phar';
-
-	protected function setUp(): void {
-		$this->folder();
-		$this->files(
-			array(
-				'packages/pack/composer.json'      => '{"name":"test/pack","version":"1.0.0","autoload":{"psr-4":{"Pack\\\\":"src"},"files":["src/functions.php","tests/needed.php"]}}',
-				'packages/pack/src/Thing.php'      => '<?php namespace Pack; class Thing { public static function make( string $kind ): object { $class = "Pack\\\\Kind\\\\$kind"; return new $class(); } public function order(): bool { return class_exists( "WC_Order" ) && function_exists( "wc_get_order" ) && apply_filters( "PinkCrab/thing", true ); } }',
-				'packages/pack/src/Kind/One.php'   => '<?php namespace Pack\Kind; class One { public function part(): string { return explode( "\\\\", get_class( $this ) )[1]; } }',
-				'packages/pack/src/functions.php'  => '<?php namespace Pack; function helper(): string { return __FUNCTION__; }',
-				'packages/pack/tests/needed.php'   => '<?php define( "PACK_LOADED", true );',
-				'packages/pack/tests/ATest.php'    => '<?php class ATest extends WP_UnitTestCase {}',
-				'packages/old/composer.json'       => '{"name":"test/old","version":"1.0.0","autoload":{"psr-0":{"Old":"src/"}}}',
-				'packages/old/src/Old/Thing.php'   => '<?php namespace Old; class Thing {}',
-				'my-plugin/composer.json'          => '{"name":"test/my-plugin","repositories":[{"type":"path","url":"../packages/*","options":{"symlink":false}},{"packagist.org":false}],"require":{"test/pack":"*","test/old":"*"},"autoload":{"psr-4":{"Mine\\\\":"src/"}}}',
-				'my-plugin/my-plugin.php'          => '<?php require __DIR__ . "/vendor/autoload.php"; function my_plugin_run() { return new Mine\Main(); }',
-				'my-plugin/src/Main.php'           => '<?php namespace Mine; use Pack\Thing; use function Pack\helper; class Main { public function all(): array { return array( Thing::class, get_class( Thing::make( "One" ) ), Thing::make( "One" )->part(), helper(), ( new Thing() )->order(), get_class( new \Old\Thing() ), new \WC_Order() instanceof \WC_Order, PHP_VERSION_ID > 1 ); } }',
-				'my-plugin/README.md'              => 'Not in the zip.',
-			)
-		);
-		$cached = dirname( __DIR__ ) . self::PHAR;
-		if ( is_file( $cached ) ) {
-			Shell::copy( $cached, "{$this->dir}/my-plugin/.perique-build/" . basename( self::PHAR ) );
-		}
-	}
-
-	/** Run the command. @return array{int, string} The exit code, and what it said. */
-	private function command( string ...$args ): array {
-		$run = proc_open( array( PHP_BINARY, dirname( __DIR__ ) . '/bin/perique-build', ...$args ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'redirect', 1 ) ), $pipes, "{$this->dir}/my-plugin" );
-		$this->assertIsResource( $run );
-		$said = (string) stream_get_contents( $pipes[1] );
-		$code = proc_close( $run );
-		$got  = "{$this->dir}/my-plugin/.perique-build/" . basename( self::PHAR );
-		if ( is_file( $got ) ) {
-			Shell::copy( $got, dirname( __DIR__ ) . self::PHAR );
-		}
-		return array( $code, $said );
-	}
+	use Uses_A_Plugin;
 
 	#[TestDox( 'init makes the settings, a workflow and the ignored folders, and never replaces them.' )]
 	public function test_init(): void {
@@ -94,6 +54,33 @@ final class Test_Build extends TestCase {
 		);
 	}
 
+	#[TestDox( 'A name is prefixed however it is written, and one beside a package but not in it is left alone.' )]
+	public function test_ways_of_writing(): void {
+		$this->files(
+			array(
+				'packages/deep/composer.json' => '{"name":"test/deep","version":"1.0.0","autoload":{"psr-4":{"Deep\\\\Er\\\\":""}}}',
+				'packages/deep/Thing.php'     => '<?php namespace Deep\Er; class Thing {}',
+				'my-plugin/composer.json'     => str_replace( '"test/old":"*"', '"test/old":"*","test/deep":"*"', (string) file_get_contents( "{$this->dir}/my-plugin/composer.json" ) ),
+				'my-plugin/src/ways.php'      => '<?php
+					use Deep\Er;
+					use Old\Thing as Alias;
+					function my_ways( ?Pack\Thing $thing = null ): array {
+						return array( Pack\Thing::class, \Pack\Thing::class, Er\Thing::class, Deep\Er\Thing::class, Alias::class, Pack\helper(), $thing instanceof Pack\Thing, Deep\Other::class, \Deep\Other::class, Someone\Thing::class, WC_Order::class );
+					}',
+			)
+		);
+		$this->command( 'init' );
+		list( $code, $said ) = $this->command( 'build' );
+		$this->assertSame( 0, $code, $said );
+		$run  = "\$at = '{$this->dir}/my-plugin/dist/my-plugin'; require \"\$at/my-plugin.php\"; require \"\$at/src/ways.php\"; echo json_encode( my_ways( new Mine\\Vendor\\Pack\\Thing() ) );";
+		$pack = 'Mine\Vendor\Pack\Thing';
+		$deep = 'Mine\Vendor\Deep\Er\Thing';
+		$this->assertSame(
+			array( $pack, $pack, $deep, $deep, 'Mine\Vendor\Old\Thing', 'Mine\Vendor\Pack\helper', true, 'Deep\Other', 'Deep\Other', 'Someone\Thing', 'WC_Order' ),
+			json_decode( (string) shell_exec( PHP_BINARY . ' -r ' . escapeshellarg( $run ) . ' 2>&1' ), true )
+		);
+	}
+
 	#[TestDox( 'A name which will not work stops the build, and leaves no zip behind.' )]
 	public function test_stops(): void {
 		$this->command( 'init' );
@@ -104,11 +91,80 @@ final class Test_Build extends TestCase {
 		$this->assertFileDoesNotExist( "{$this->dir}/my-plugin/dist/my-plugin.zip" );
 	}
 
+	#[TestDox( 'A function which stands in for a missing PHP extension still works everywhere, and gives way to the real one.' )]
+	public function test_stand_ins(): void {
+		$this->files(
+			array(
+				'packages/fill/composer.json' => '{"name":"test/fill","version":"1.0.0","autoload":{"files":["bootstrap.php"]}}',
+				'packages/fill/bootstrap.php' => '<?php if ( ! function_exists( "mb_strrev" ) ) { function mb_strrev() {} } if ( ! function_exists( "mb_strtoupper" ) ) { function mb_strtoupper( $text ) { return "stand in"; } }',
+				'my-plugin/src/Upper.php'     => '<?php namespace Mine; class Upper { public function get(): string { return mb_strtoupper( "a" ); } }',
+			)
+		);
+		$composer = (string) file_get_contents( "{$this->dir}/my-plugin/composer.json" );
+		$this->files( array( 'my-plugin/composer.json' => str_replace( '"test/old":"*"', '"test/old":"*","test/fill":"*"', $composer ) ) );
+		$this->command( 'init' );
+		list( $code, $said ) = $this->command( 'build' );
+		$this->assertSame( 0, $code, $said );
+
+		$run = "require '{$this->dir}/my-plugin/dist/my-plugin/my-plugin.php'; echo mb_strtoupper( 'a' );";
+		$this->assertSame( 'A', shell_exec( PHP_BINARY . ' -r ' . escapeshellarg( $run ) ) );
+		$this->assertSame( 'stand in', shell_exec( PHP_BINARY . ' -d disable_functions=mb_strtoupper -r ' . escapeshellarg( $run ) ) );
+		$this->assertSame( 'stand in', shell_exec( PHP_BINARY . ' -d disable_functions=mb_strtoupper -r ' . escapeshellarg( str_replace( "mb_strtoupper( 'a' )", '( new Mine\\Upper() )->get()', $run ) ) ) );
+	}
+
+	#[TestDox( 'The settings can change the code, name the hooks, and leave a name out of the check.' )]
+	public function test_uses_settings(): void {
+		$this->files(
+			array(
+				'my-plugin/perique-build.php' => '<?php return array( "slug" => "other", "prefix" => "Else\\Where", "files" => array( "my-plugin.php", "src" ), "hooks" => array( "mine/" ), "ignore" => array( "Pack\\Gone" ), "patchers" => array( static fn( $file, $prefix, $code ) => str_replace( "SWAP", "$prefix is done", $code ) ) );',
+				'my-plugin/src/Extra.php'     => '<?php namespace Mine; class Extra { public $all = array( "SWAP", "mine/hook", "PinkCrab/hook", \Pack\Gone::class ); }',
+			)
+		);
+		list( $code, $said ) = $this->command( 'build' );
+		$this->assertSame( 0, $code, $said );
+		require "{$this->dir}/my-plugin/dist/other/src/Extra.php";
+		$this->assertSame( array( 'Else\Where is done', 'other/mine/hook', 'PinkCrab/hook', 'Else\Where\Pack\Gone' ), ( new \Mine\Extra() )->all ); // @phpstan-ignore class.notFound
+	}
+
+	#[TestDox( 'Only the php-scoper expected is ever run.' )]
+	public function test_wrong_phar(): void {
+		$this->command( 'init' );
+		$this->files( array( 'my-plugin/.perique-build/' . basename( self::PHAR ) => '<?php echo "HACKED";' ) );
+		list( $code, $said ) = $this->command( 'build' );
+		$this->assertSame( 1, $code );
+		$this->assertStringContainsString( 'is not the php-scoper expected', $said );
+		$this->assertStringNotContainsString( 'HACKED', $said );
+	}
+
+	#[TestDox( 'Packages which can not be installed stop the build, and no composer.lock is left behind.' )]
+	public function test_composer_fails(): void {
+		$this->command( 'init' );
+		$this->files( array( 'my-plugin/composer.json' => '{"name":"test/my-plugin","repositories":[{"packagist.org":false}],"require":{"test/none":"*"}}' ) );
+		$this->assertStringContainsString( 'This failed with code 2: composer install', $this->command( 'build' )[1] );
+		$this->assertFileDoesNotExist( "{$this->dir}/my-plugin/composer.lock" );
+	}
+
 	#[TestDox( 'Problems with the settings are said plainly.' )]
 	public function test_settings(): void {
+		$wrong = array(
+			'<?php return array( "files" => array( "sorce" ) );' => '"sorce" is on the list of files',
+			'<?php return array( "files" => array() );'          => 'The list of files in perique-build.php is empty',
+			'<?php return 1;'                                    => 'perique-build.php has to return an array',
+		);
 		$this->assertStringContainsString( 'There is no perique-build.php here', $this->command( 'build' )[1] );
-		$this->files( array( 'my-plugin/perique-build.php' => '<?php return array( "files" => array( "sorce" ) );' ) );
-		$this->assertStringContainsString( '"sorce" is on the list of files', $this->command( 'build' )[1] );
-		$this->assertSame( 1, $this->command( 'nonsense' )[0] );
+		foreach ( $wrong as $settings => $message ) {
+			$this->files( array( 'my-plugin/perique-build.php' => $settings ) );
+			$this->assertStringContainsString( $message, $this->command( 'build' )[1] );
+		}
+		$this->files( array( 'my-plugin/composer.json' => 'not json' ) );
+		$this->assertStringContainsString( 'There is no composer.json which can be read', $this->command( 'build' )[1] );
+	}
+
+	#[TestDox( 'Help is shown when asked for, and when the command is not known.' )]
+	public function test_help(): void {
+		$this->assertSame( 0, $this->command( '--help' )[0] );
+		list( $code, $said ) = $this->command( 'nonsense' );
+		$this->assertSame( 1, $code );
+		$this->assertStringContainsString( 'perique-build <command>', $said );
 	}
 }

@@ -27,7 +27,7 @@ final class Scoper {
 	 *
 	 * Any other name belongs to WordPress, another plugin or PHP. So none of those ever have to be listed.
 	 *
-	 * @param string $from     The folder.
+	 * @param string $from     The folder, which has to be a copy.
 	 * @param string $to       Where the result goes. Anything already there is deleted.
 	 * @param Names  $packages Every name the packages declare.
 	 * @param bool   $own      Is this the plugin's own code. Its global functions have to stay global.
@@ -35,6 +35,10 @@ final class Scoper {
 	public function scope( string $from, string $to, Names $packages, bool $own ): void {
 		$declared = $packages->to_array();
 		$job      = $this->config->work( 'job.json' );
+		$beside   = self::beside( $declared['namespaces'] );
+		if ( $own ) {
+			array_map( Full_Names::write( ... ), Php_Files::in( $from ) );
+		}
 		Shell::write(
 			$job,
 			json_encode(
@@ -45,9 +49,9 @@ final class Scoper {
 					'hooks'      => $this->config->hooks,
 					'packages'   => $declared['namespaces'],
 					'namespaces' => array( self::others( $declared['namespaces'], $own ) ),
-					'classes'    => array( self::except( $declared['classes'], '$)[^\\\\]+$/i' ) ),
-					'functions'  => array( self::except( $declared['functions'], '$)[^\\\\]+$/i' ) ),
-					'constants'  => array( self::except( $declared['constants'], '$)[^\\\\]+$/' ) ),
+					'classes'    => array( self::except( $declared['classes'], '$)[^\\\\]+$/i' ), ...$beside ),
+					'functions'  => array( self::except( $declared['functions'], '$)[^\\\\]+$/i' ), ...$beside ),
+					'constants'  => array( self::except( $declared['constants'], '$)[^\\\\]+$/' ), ...$beside ),
 					'config'     => "{$this->config->root}/" . Config::FILE,
 				),
 				JSON_THROW_ON_ERROR
@@ -79,19 +83,50 @@ final class Scoper {
 	 * @param bool         $none       Also match having no namespace.
 	 */
 	private static function others( array $namespaces, bool $none ): string {
-		$ours = array();
-		foreach ( $namespaces as $namespace ) {
-			$ours[ preg_quote( $namespace, '/' ) . '(?:\\\\|$)' ] = true;
-			// After "use Sabberworm\CSS", CSS\Parser is looked up as if CSS was a class in Sabberworm.
-			$outer = strrpos( $namespace, '\\' );
-			while ( false !== $outer ) {
-				$namespace = substr( $namespace, 0, $outer );
-				$outer     = strrpos( $namespace, '\\' );
+		$ours = array_map( static fn( string $name ): string => preg_quote( $name, '/' ) . '(?:\\\\|$)', $namespaces );
+		foreach ( array_keys( self::outer( $namespaces ) ) as $outer ) {
+			$ours[] = preg_quote( $outer, '/' ) . '$';
+		}
+		return '/^(?!(?:' . ( array() === $ours ? '(?!)' : implode( '|', $ours ) ) . '))' . ( $none ? '.*' : '.+' ) . '$/i';
+	}
 
-				$ours[ preg_quote( $namespace, '/' ) . '$' ] = true;
+	/**
+	 * The namespaces around the packages' own, and what the packages have in each.
+	 *
+	 * After "use Sabberworm\CSS", php-scoper looks up CSS\Parser as if CSS was a class in Sabberworm.
+	 *
+	 * @param list<string> $namespaces The packages' namespaces.
+	 *
+	 * @return array<string, list<string>>
+	 */
+	private static function outer( array $namespaces ): array {
+		$found = array();
+		foreach ( $namespaces as $namespace ) {
+			$parts = explode( '\\', $namespace );
+			$last  = array_pop( $parts );
+			while ( array() !== $parts ) {
+				$found[ implode( '\\', $parts ) ][] = $last;
+
+				$last = array_pop( $parts );
 			}
 		}
-		return '/^(?!(?:' . ( array() === $ours ? '(?!)' : implode( '|', array_keys( $ours ) ) ) . '))' . ( $none ? '.*' : '.+' ) . '$/i';
+		return $found;
+	}
+
+	/**
+	 * Patterns for everything else in the namespaces around the packages' own, as it belongs to someone else.
+	 *
+	 * @param list<string> $namespaces The packages' namespaces.
+	 *
+	 * @return list<string>
+	 */
+	private static function beside( array $namespaces ): array {
+		$found = array();
+		foreach ( self::outer( $namespaces ) as $outer => $ours ) {
+			$ours    = array_map( static fn( string $name ): string => preg_quote( $name, '/' ), array_unique( $ours ) );
+			$found[] = '/^' . preg_quote( $outer, '/' ) . '\\\\(?!(?:' . implode( '|', $ours ) . ')$)[^\\\\]+$/i';
+		}
+		return $found;
 	}
 
 	/** Get php-scoper. It is only ever run if it is exactly the file expected. */

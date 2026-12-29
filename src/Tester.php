@@ -108,8 +108,9 @@ final class Tester {
 		$names = array();
 		foreach ( $packages as $package ) {
 			$name = is_string( $package['name'] ?? null ) ? $package['name'] : '';
-			$path = is_string( $package['install-path'] ?? null ) ? realpath( "$from/composer/{$package['install-path']}" ) : false;
-			if ( false !== $path && str_starts_with( $path, (string) realpath( $from ) ) ) {
+			// Followed, as Composer links a package which is in a folder of yours.
+			$path = realpath( "$from/$name" );
+			if ( '' !== $name && false !== $path ) {
 				Shell::folder( dirname( "$to/vendor/$name" ) );
 				symlink( $path, "$to/vendor/$name" );
 			}

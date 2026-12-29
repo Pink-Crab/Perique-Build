@@ -74,15 +74,6 @@ final class Config {
 		return $self;
 	}
 
-	/**
-	 * The plugin's own namespaces.
-	 *
-	 * @return list<string>
-	 */
-	public function own_namespaces(): array {
-		return self::namespaces( $this->composer );
-	}
-
 	/** A folder for work, which is not kept in git. */
 	public function work( string $path = '' ): string {
 		return "{$this->root}/.perique-build" . ( '' === $path ? '' : "/$path" );

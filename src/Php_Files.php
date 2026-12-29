@@ -34,7 +34,7 @@ final class Php_Files {
 			return array( $path );
 		}
 		if ( ! is_dir( $path ) ) {
-			throw new Build_Exception( "There is nothing at $path" );
+			throw new Build_Exception( "There is nothing at $path. Run \"perique-build build\" first." );
 		}
 
 		$from  = strlen( rtrim( $path, '/' ) ) + 1;
