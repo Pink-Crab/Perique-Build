@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      mysql-service:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: 'crab'
+          MYSQL_DATABASE: pc_core_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -pcrab"
+          --health-interval=10s
+          --health-timeout=10s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, intl, zip
+          coverage: none
+      - name: Install dependencies
+        run: composer install --no-progress
+      - name: Build, check and test
+        env:
+          environment_github: true
+        run: vendor/bin/perique-build release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: {{slug}}
+          path: dist/{{slug}}.zip
+          if-no-files-found: error
+
+  # Only the zip which passed is added to the release.
+  attach:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: {{slug}}
+      - name: Add the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" {{slug}}.zip --clobber --repo "$GITHUB_REPOSITORY"

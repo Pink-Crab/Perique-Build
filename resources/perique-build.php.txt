@@ -1,0 +1,17 @@
+<?php
+
+/**
+ * How this plugin is built. See https://perique.info
+ */
+
+return array(
+	// The plugin's folder on a site, and the name of the zip.
+	'slug'   => '{{slug}}',
+
+	// The Composer packages move into this namespace.
+	'prefix' => '{{prefix}}',
+
+	// What goes in the zip. The packages are added for you.
+	'files'  => array(
+{{files}}	),
+);

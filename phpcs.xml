@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<ruleset name="Perique Build">
+	<description>PinkCrab general PHPCS rules, for a command line tool.</description>
+	<file>src</file>
+	<file>bin/perique-build</file>
+	<file>resources</file>
+	<arg name="extensions" value="php"/>
+
+	<rule ref="WordPress-Extra">
+		<exclude name="WordPress.Files.FileName"/>
+		<exclude name="WordPress.PHP.YodaConditions.NotYoda"/>
+		<exclude name="Universal.Operators.DisallowShortTernary.Found"/>
+		<!-- WordPress is not running, so its own functions can not be used. -->
+		<exclude name="WordPress.WP.AlternativeFunctions"/>
+		<exclude name="WordPress.PHP.DiscouragedPHPFunctions"/>
+		<exclude name="WordPress.PHP.IniSet"/>
+		<exclude name="WordPress.Security.ValidatedSanitizedInput"/>
+		<exclude name="WordPress.Security.EscapeOutput.ExceptionNotEscaped"/>
+		<!-- PHP-Parser's own names. -->
+		<exclude name="WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid"/>
+		<exclude name="WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase"/>
+	</rule>
+	<rule ref="Generic.CodeAnalysis.UnusedFunctionParameter"/>
+	<rule ref="Generic.Commenting.Todo"/>
+</ruleset>

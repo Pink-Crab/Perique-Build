@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<phpunit bootstrap="vendor/autoload.php" colors="true" cacheDirectory=".phpunit.cache" failOnWarning="true" failOnDeprecation="true">
+	<testsuites>
+		<testsuite name="perique-build">
+			<directory prefix="Test_" suffix=".php">./tests</directory>
+		</testsuite>
+	</testsuites>
+	<source>
+		<include><directory>src</directory></include>
+	</source>
+</phpunit>
