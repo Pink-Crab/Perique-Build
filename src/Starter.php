@@ -37,6 +37,7 @@ final class Starter {
 			'{{slug}}'   => $slug,
 			'{{prefix}}' => str_replace( '\\', '\\\\', ( Config::namespaces( $composer )[0] ?? 'Scoped' ) . '\\Vendor' ),
 			'{{files}}'  => $files,
+			'{{php}}'    => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
 		);
 		return array(
 			$this->file( Config::FILE, 'perique-build.php.txt', $fill ),

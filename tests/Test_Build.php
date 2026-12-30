@@ -23,7 +23,8 @@ final class Test_Build extends TestCase {
 		$config = Config::load( $root );
 		$this->assertSame( array( 'my-plugin', 'Mine\Vendor', array( 'my-plugin.php', 'src' ) ), array( $config->slug, $config->prefix, $config->files ) );
 		$this->assertStringContainsString( 'path: dist/my-plugin.zip', (string) file_get_contents( "$root/.github/workflows/build.yml" ) );
-		$this->assertStringNotContainsString( '{{slug}}', (string) file_get_contents( "$root/.github/workflows/build.yml" ) );
+		$this->assertStringContainsString( "php-version: '" . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . "'", (string) file_get_contents( "$root/.github/workflows/build.yml" ) );
+		$this->assertStringNotContainsString( '{{', str_replace( '${{', '', (string) file_get_contents( "$root/.github/workflows/build.yml" ) ) );
 		$this->assertStringContainsString( '/dist/', (string) file_get_contents( "$root/.gitignore" ) );
 
 		file_put_contents( "$root/perique-build.php", '<?php return array( "mine" => 1 );' );

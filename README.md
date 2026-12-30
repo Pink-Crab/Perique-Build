@@ -1,6 +1,6 @@
 # Perique Build
 
-![alt text](https://img.shields.io/badge/Current_Version-1.0.0-green.svg?style=flat " ")
+![alt text](https://img.shields.io/badge/Current_Version-1.0.1-green.svg?style=flat " ")
 [![Open Source Love](https://badges.frapsoft.com/os/mit/mit.svg?v=102)](https://github.com/ellerbrock/open-source-badge/)
 [![Tests [PHP8.2-8.4]](https://github.com/Pink-Crab/Perique-Build/actions/workflows/php.yaml/badge.svg)](https://github.com/Pink-Crab/Perique-Build/actions/workflows/php.yaml)
 
@@ -96,7 +96,7 @@ Your tests need PHPUnit in `require-dev`, and to load the plugin from their own 
 - **On a pull request**, it runs `perique-build release` and keeps the zip with the run.
 - **When you publish a release**, it does the same, then adds that zip to the release. If anything fails, nothing is added.
 
-It starts MySQL 8.4 with a database called `pc_core_tests`, and `root` as the user with `crab` as the password. Change it if your tests use something else.
+It uses the PHP version `init` was run with, as your `composer.lock` may not install on an older one. It starts MySQL 8.4 with a database called `pc_core_tests`, and `root` as the user with `crab` as the password. Change it if your tests use something else.
 
 ## Moving a live plugin over
 
@@ -125,4 +125,5 @@ The tests build a small plugin for real. The first run downloads php-scoper.
 MIT
 
 ## Change Log
+* 1.0.1 - `init` puts the PHP version it is run with in the GitHub workflow, as `composer.lock` may not install on an older one.
 * 1.0.0 - First release.
